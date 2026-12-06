@@ -11,6 +11,7 @@ on:
       - "uv.lock"
       - "rtlsdr/**"
       - "tests/**"
+      - "tools/ci/**"
       - ".github/workflows/python-package.yml"
   pull_request:
     branches: [ master ]
@@ -19,10 +20,40 @@ on:
       - "uv.lock"
       - "rtlsdr/**"
       - "tests/**"
+      - "tools/ci/**"
       - ".github/workflows/python-package.yml"
   workflow_dispatch:
 
 jobs:
+  osmocom:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+    - name: Install uv
+      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      with:
+        enable-cache: true
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+      with:
+        python-version: "3.13"
+    - name: Build Osmocom rtl-sdr
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libusb-1.0-0-dev
+        tools/ci/install-librtlsdr.sh
+    - name: Install Project
+      run: |
+        uv sync --frozen --group test --group doc
+        uv pip uninstall pyrtlsdrlib
+    - name: Test with Osmocom rtl-sdr
+      run: |
+        LD_LIBRARY_PATH="$HOME/.local/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+          uv run --no-sync pytest --no-overrides \
+          --pyargs tests/no_override_osmocom.py
+
   test:
 
     runs-on: ${{ matrix.os }}
