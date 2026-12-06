@@ -172,22 +172,52 @@ def test_error_codes(monkeypatch):
             assert err_msg in str(exc.value)
 
 
-def test_unsupported_dithering_is_skipped_during_open(monkeypatch):
+@pytest.fixture
+def optional_feature_module(monkeypatch):
     import rtlsdr.rtlsdr as rtlsdr_module
+    import testlibrtlsdr
+
+    monkeypatch.setattr(rtlsdr_module, 'librtlsdr', testlibrtlsdr.librtlsdr)
+    return rtlsdr_module
+
+
+def test_unsupported_dithering_is_skipped_during_open(
+        monkeypatch, optional_feature_module):
     from rtlsdr import RtlSdr
 
-    monkeypatch.setattr(rtlsdr_module, 'dithering_supported', False)
+    monkeypatch.setattr(
+        optional_feature_module, 'dithering_supported', False
+    )
 
     def unexpected_dithering_call(*args):
         pytest.fail('dithering should not be configured')
 
     monkeypatch.setattr(
-        rtlsdr_module.librtlsdr,
+        optional_feature_module.librtlsdr,
         'rtlsdr_set_dithering',
         unexpected_dithering_call,
+        raising=False,
     )
-    sdr = RtlSdr(dithering_enabled=False)
+    sdr = RtlSdr()
     sdr.close()
+
+
+def test_unsupported_dithering_cannot_be_disabled(
+        monkeypatch, optional_feature_module):
+    from rtlsdr import RtlSdr
+
+    monkeypatch.setattr(
+        optional_feature_module, 'dithering_supported', False
+    )
+
+    def unexpected_open(*args):
+        pytest.fail('device should not be opened')
+
+    monkeypatch.setattr(
+        optional_feature_module.librtlsdr, 'rtlsdr_open', unexpected_open
+    )
+    with pytest.raises(IOError, match='cannot be disabled'):
+        RtlSdr(dithering_enabled=False)
 
 
 @pytest.mark.parametrize(
@@ -203,12 +233,11 @@ def test_unsupported_dithering_is_skipped_during_open(monkeypatch):
         ('gpio_status_supported', 'set_gpio_status', ()),
     ],
 )
-def test_unsupported_optional_features_raise(monkeypatch, support_flag,
-                                             method_name, args):
-    import rtlsdr.rtlsdr as rtlsdr_module
+def test_unsupported_optional_features_raise(
+        monkeypatch, optional_feature_module, support_flag, method_name, args):
     from rtlsdr import RtlSdr
 
-    monkeypatch.setattr(rtlsdr_module, support_flag, False)
+    monkeypatch.setattr(optional_feature_module, support_flag, False)
     sdr = RtlSdr.__new__(RtlSdr)
     with pytest.raises(IOError, match='not supported'):
         getattr(sdr, method_name)(*args)
@@ -235,10 +264,9 @@ def test_unsupported_optional_features_raise(monkeypatch, support_flag,
          'set_gpio_status', (), 1),
     ],
 )
-def test_supported_optional_features(monkeypatch, support_flag,
-                                     library_function, method_name, args,
-                                     expected):
-    import rtlsdr.rtlsdr as rtlsdr_module
+def test_supported_optional_features(
+        monkeypatch, optional_feature_module, support_flag, library_function,
+        method_name, args, expected):
     from rtlsdr import RtlSdr
 
     def fake_function(*function_args):
@@ -246,9 +274,12 @@ def test_supported_optional_features(monkeypatch, support_flag,
             function_args[-1]._obj.value = 1
         return 0
 
-    monkeypatch.setattr(rtlsdr_module, support_flag, True)
+    monkeypatch.setattr(optional_feature_module, support_flag, True)
     monkeypatch.setattr(
-        rtlsdr_module.librtlsdr, library_function, fake_function
+        optional_feature_module.librtlsdr,
+        library_function,
+        fake_function,
+        raising=False,
     )
     sdr = RtlSdr.__new__(RtlSdr)
     sdr.dev_p = None

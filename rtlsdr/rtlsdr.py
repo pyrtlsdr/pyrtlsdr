@@ -168,6 +168,11 @@ class BaseRtlSdr(object):
 
         """
 
+        if not dithering_supported and not dithering_enabled:
+            raise IOError(
+                'PLL dithering cannot be disabled by this version of librtlsdr'
+            )
+
         if serial_number is not None:
             device_index = self.get_device_index_by_serial(serial_number)
 
