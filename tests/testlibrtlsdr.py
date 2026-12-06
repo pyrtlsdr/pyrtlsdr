@@ -206,6 +206,14 @@ librtlsdr = LibRtlSdr()
 
 tuner_bandwidth_supported = True
 tuner_set_bandwidth_supported = True
+dithering_supported = True
+gpio_output_supported = True
+gpio_input_supported = True
+gpio_set_bit_supported = True
+gpio_get_bit_supported = True
+gpio_set_byte_supported = True
+gpio_get_byte_supported = True
+gpio_status_supported = True
 
 def rtlsdr_read_async_cb_t(cb):
     return cb

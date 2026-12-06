@@ -5,7 +5,7 @@
 DEFAULT_RELEASE="master"
 RELEASE=${1:-$DEFAULT_RELEASE}
 TAR_FILE="$RELEASE.tar.gz"
-PKG_URL="https://github.com/librtlsdr/librtlsdr/archive/$TAR_FILE"
+PKG_URL="https://github.com/steve-m/librtlsdr/archive/$TAR_FILE"
 
 if [ "$CI" = "true" ]; then
   set -ex

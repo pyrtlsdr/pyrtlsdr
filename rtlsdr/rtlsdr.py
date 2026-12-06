@@ -21,6 +21,14 @@ from .librtlsdr import (
     librtlsdr,
     p_rtlsdr_dev,
     rtlsdr_read_async_cb_t,
+    dithering_supported,
+    gpio_output_supported,
+    gpio_input_supported,
+    gpio_set_bit_supported,
+    gpio_get_bit_supported,
+    gpio_set_byte_supported,
+    gpio_get_byte_supported,
+    gpio_status_supported,
     tuner_bandwidth_supported,
     tuner_set_bandwidth_supported,
 )
@@ -160,6 +168,11 @@ class BaseRtlSdr(object):
 
         """
 
+        if not dithering_supported and not dithering_enabled:
+            raise IOError(
+                'PLL dithering cannot be disabled by this version of librtlsdr'
+            )
+
         if serial_number is not None:
             device_index = self.get_device_index_by_serial(serial_number)
 
@@ -179,10 +192,13 @@ class BaseRtlSdr(object):
 
         # disable PLL dithering if necessary. If it's going to happen, it must
         # happen before frequency is set.
-        result = librtlsdr.rtlsdr_set_dithering(self.dev_p, int(dithering_enabled))
-        if result < 0:
-            raise IOError('Error code %d when setting PLL dithering mode'\
-                           % (result))
+        if dithering_supported:
+            result = librtlsdr.rtlsdr_set_dithering(
+                self.dev_p, int(dithering_enabled)
+            )
+            if result < 0:
+                raise IOError('Error code %d when setting PLL dithering mode'\
+                               % (result))
 
         # reset buffers
         result = librtlsdr.rtlsdr_reset_buffer(self.dev_p)
@@ -452,6 +468,9 @@ class BaseRtlSdr(object):
         Arguments:
             enabled (bool):
         """
+        if not dithering_supported:
+            raise IOError('PLL dithering is not supported in this version of librtlsdr')
+
         result = librtlsdr.rtlsdr_set_dithering(self.dev_p, int(enabled))
         if result < 0:
             raise IOError('Error code %d when setting PLL dither mode'\
@@ -465,6 +484,9 @@ class BaseRtlSdr(object):
         Arguments:
             gpio (int): RTL-SDR GPIO pin number
         """
+        if not gpio_output_supported:
+            raise IOError('GPIO output is not supported in this version of librtlsdr')
+
         result = librtlsdr.rtlsdr_set_gpio_output(self.dev_p, int(gpio))
         if result < 0:
             raise IOError('Error code %d when setting GPIO to output mode'\
@@ -478,6 +500,9 @@ class BaseRtlSdr(object):
         Arguments:
             gpio (int): RTL-SDR GPIO pin number
         """
+        if not gpio_input_supported:
+            raise IOError('GPIO input is not supported in this version of librtlsdr')
+
         result = librtlsdr.rtlsdr_set_gpio_input(self.dev_p, int(gpio))
         if result < 0:
             raise IOError('Error code %d when setting GPIO to input mode'\
@@ -492,6 +517,9 @@ class BaseRtlSdr(object):
             gpio (int): RTL-SDR GPIO pin number
             val (int): state to set GPIO pin to, 0 or 1
         """
+        if not gpio_set_bit_supported:
+            raise IOError('GPIO output is not supported in this version of librtlsdr')
+
         result = librtlsdr.rtlsdr_set_gpio_bit(self.dev_p, int(gpio), int(val))
         if result < 0:
             raise IOError('Error code %d when setting GPIO bit'\
@@ -508,6 +536,9 @@ class BaseRtlSdr(object):
         Returns:
             val (int): Setting of GPIO pin
         """
+        if not gpio_get_bit_supported:
+            raise IOError('GPIO input is not supported in this version of librtlsdr')
+
         val = c_int32(-1)
         result = librtlsdr.rtlsdr_get_gpio_bit(self.dev_p, int(gpio), byref(val))
         if result < 0:
@@ -522,6 +553,9 @@ class BaseRtlSdr(object):
         Arguments:
             val (int): byte
         """
+        if not gpio_set_byte_supported:
+            raise IOError('GPIO output is not supported in this version of librtlsdr')
+
         result = librtlsdr.rtlsdr_set_gpio_byte(self.dev_p, int(val))
         if result < 0:
             raise IOError('Error code %d when setting GPIO byte'\
@@ -535,6 +569,9 @@ class BaseRtlSdr(object):
         Returns:
             val (int): byte containing settings of multiple GPIO pins
         """
+        if not gpio_get_byte_supported:
+            raise IOError('GPIO input is not supported in this version of librtlsdr')
+
         val = c_int32(-1)
         result = librtlsdr.rtlsdr_get_gpio_byte(self.dev_p, byref(val))
         if result < 0:
@@ -552,6 +589,9 @@ class BaseRtlSdr(object):
         Returns:
             val (int): byte containing status of all GPIO pins
         """
+        if not gpio_status_supported:
+            raise IOError('GPIO status is not supported in this version of librtlsdr')
+
         val = c_int32(-1)
         result = librtlsdr.rtlsdr_set_gpio_status(self.dev_p, byref(val))
         if result < 0:
