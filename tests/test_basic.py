@@ -1,5 +1,7 @@
 import sys
 from pathlib import Path
+import runpy
+import types
 import pytest
 import itertools
 
@@ -168,3 +170,132 @@ def test_error_codes(monkeypatch):
             assert exc.value.errno == errno
             assert err_id in str(exc.value)
             assert err_msg in str(exc.value)
+
+
+def test_unsupported_dithering_is_skipped_during_open(monkeypatch):
+    import rtlsdr.rtlsdr as rtlsdr_module
+    from rtlsdr import RtlSdr
+
+    monkeypatch.setattr(rtlsdr_module, 'dithering_supported', False)
+
+    def unexpected_dithering_call(*args):
+        pytest.fail('dithering should not be configured')
+
+    monkeypatch.setattr(
+        rtlsdr_module.librtlsdr,
+        'rtlsdr_set_dithering',
+        unexpected_dithering_call,
+    )
+    sdr = RtlSdr(dithering_enabled=False)
+    sdr.close()
+
+
+@pytest.mark.parametrize(
+    ('support_flag', 'method_name', 'args'),
+    [
+        ('dithering_supported', 'set_dithering', (False,)),
+        ('gpio_output_supported', 'set_gpio_output', (0,)),
+        ('gpio_input_supported', 'set_gpio_input', (0,)),
+        ('gpio_set_bit_supported', 'set_gpio_bit', (0, True)),
+        ('gpio_get_bit_supported', 'get_gpio_bit', (0,)),
+        ('gpio_set_byte_supported', 'set_gpio_byte', (0,)),
+        ('gpio_get_byte_supported', 'get_gpio_byte', ()),
+        ('gpio_status_supported', 'set_gpio_status', ()),
+    ],
+)
+def test_unsupported_optional_features_raise(monkeypatch, support_flag,
+                                             method_name, args):
+    import rtlsdr.rtlsdr as rtlsdr_module
+    from rtlsdr import RtlSdr
+
+    monkeypatch.setattr(rtlsdr_module, support_flag, False)
+    sdr = RtlSdr.__new__(RtlSdr)
+    with pytest.raises(IOError, match='not supported'):
+        getattr(sdr, method_name)(*args)
+
+
+@pytest.mark.parametrize(
+    ('support_flag', 'library_function', 'method_name', 'args', 'expected'),
+    [
+        ('dithering_supported', 'rtlsdr_set_dithering',
+         'set_dithering', (False,), 0),
+        ('gpio_output_supported', 'rtlsdr_set_gpio_output',
+         'set_gpio_output', (0,), 0),
+        ('gpio_input_supported', 'rtlsdr_set_gpio_input',
+         'set_gpio_input', (0,), 0),
+        ('gpio_set_bit_supported', 'rtlsdr_set_gpio_bit',
+         'set_gpio_bit', (0, True), 0),
+        ('gpio_get_bit_supported', 'rtlsdr_get_gpio_bit',
+         'get_gpio_bit', (0,), 1),
+        ('gpio_set_byte_supported', 'rtlsdr_set_gpio_byte',
+         'set_gpio_byte', (0,), 0),
+        ('gpio_get_byte_supported', 'rtlsdr_get_gpio_byte',
+         'get_gpio_byte', (), 1),
+        ('gpio_status_supported', 'rtlsdr_set_gpio_status',
+         'set_gpio_status', (), 1),
+    ],
+)
+def test_supported_optional_features(monkeypatch, support_flag,
+                                     library_function, method_name, args,
+                                     expected):
+    import rtlsdr.rtlsdr as rtlsdr_module
+    from rtlsdr import RtlSdr
+
+    def fake_function(*function_args):
+        if method_name in ('get_gpio_bit', 'get_gpio_byte', 'set_gpio_status'):
+            function_args[-1]._obj.value = 1
+        return 0
+
+    monkeypatch.setattr(rtlsdr_module, support_flag, True)
+    monkeypatch.setattr(
+        rtlsdr_module.librtlsdr, library_function, fake_function
+    )
+    sdr = RtlSdr.__new__(RtlSdr)
+    sdr.dev_p = None
+    assert getattr(sdr, method_name)(*args) == expected
+
+
+def test_osmocom_optional_symbols_are_guarded(monkeypatch):
+    missing_symbols = {
+        'rtlsdr_set_dithering',
+        'rtlsdr_set_gpio_output',
+        'rtlsdr_set_gpio_input',
+        'rtlsdr_set_gpio_bit',
+        'rtlsdr_get_gpio_bit',
+        'rtlsdr_set_gpio_byte',
+        'rtlsdr_get_gpio_byte',
+        'rtlsdr_set_gpio_status',
+        'rtlsdr_set_and_get_tuner_bandwidth',
+    }
+
+    class FakeFunction:
+        pass
+
+    class OsmocomLibrary:
+        def __getattr__(self, name):
+            if name in missing_symbols:
+                raise AttributeError(name)
+            if name.startswith('rtlsdr_'):
+                return FakeFunction()
+            raise AttributeError(name)
+
+    fake_pyrtlsdrlib = types.ModuleType('pyrtlsdrlib')
+    fake_pyrtlsdrlib.load_librtlsdr = OsmocomLibrary
+    monkeypatch.setitem(sys.modules, 'pyrtlsdrlib', fake_pyrtlsdrlib)
+
+    wrapper_path = Path(__file__).resolve().parents[1] / 'rtlsdr' / 'librtlsdr.py'
+    wrapper = runpy.run_path(str(wrapper_path))
+
+    support_flags = [
+        'dithering_supported',
+        'gpio_output_supported',
+        'gpio_input_supported',
+        'gpio_set_bit_supported',
+        'gpio_get_bit_supported',
+        'gpio_set_byte_supported',
+        'gpio_get_byte_supported',
+        'gpio_status_supported',
+        'tuner_bandwidth_supported',
+    ]
+    assert not any(wrapper[flag] for flag in support_flags)
+    assert wrapper['tuner_set_bandwidth_supported']
